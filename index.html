@@ -5,9 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Greek Lexicon Analyzer</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+    .picked {
+        background-color: rgba(250, 204, 21, 0.3) !important;
+        border-color: #fde047 !important;
+        color: #fef9c3 !important;
+    }
+</style>
 </head>
 <body class="bg-gradient-to-br from-slate-900 via-blue-900 to-slate-900 min-h-screen p-6">
-    <div class="max-w-4xl mx-auto">
+    <div class="max-w-6xl mx-auto">
         <div class="text-center mb-8">
             <h1 class="text-4xl font-bold text-white mb-2">Greek Lexicon Analyzer</h1>
             <p class="text-blue-200">Comprehensive semantic analysis for Koine Greek</p>
@@ -26,12 +33,18 @@
             <p class="text-blue-300 text-sm mt-2">Try: John 1:1, John 3:16, Romans 8:28, Matthew 5:3</p>
         </div>
 
-        <div id="results" class="hidden"></div>
+        <div class="grid lg:grid-cols-3 gap-6">
+        <div id="results" class="hidden lg:col-span-2"></div>
+        <div id="reading" class="hidden lg:col-span-1"></div>
+        </div>
         <div id="loading" class="hidden text-center text-blue-200">Analyzing...</div>
         <div id="error" class="hidden bg-red-500/20 border border-red-500 rounded-lg p-4 text-red-200"></div>
     </div>
 
     <script>
+        let chosen = [];
+        let words = [];
+        const isPunct = w => !/\p{L}/u.test(w.word || '');
         async function analyzeVerse() {
             const verse = document.getElementById('verseInput').value.trim();
             const resultsDiv = document.getElementById('results');
@@ -66,7 +79,7 @@
                 }
 
                // data.analysis is the array of word objects
-                    displayResults(verse, data.analysis, data.english);
+                    displayResults(data.reference, data.analysis, data.english);
             } catch (err) {
                 errorDiv.textContent = err.message;
                 errorDiv.classList.remove('hidden');
@@ -78,6 +91,9 @@
         }
 
         function displayResults(reference, analysisArray, english) {
+            chosen = analysisArray.map(w => isPunct(w) ? (w.word || '') : (w.translation || '').split(',')[0].trim());
+            words = analysisArray;
+            renderReading();
             const resultsDiv = document.getElementById('results');
 
             let html = `
@@ -87,7 +103,8 @@
                 </div>
             `;
 
-            analysisArray.forEach(word => {
+            analysisArray.forEach((word, i) => {
+                if (isPunct(word)) return;
                 html += `
                     <div class="bg-white/10 backdrop-blur-lg rounded-xl p-6 mb-4">
                         <div class="flex justify-between items-start mb-4">
@@ -106,11 +123,11 @@
                             Semantic Alternatives:
                         </h4>
                         <div class="flex flex-wrap gap-2">
-                            ${((word.alternatives || []).map(alt => `
-                                <span class="bg-slate-700/50 text-blue-200 px-3 py-1.5 rounded-full text-sm border border-blue-500/30">
-                                    ${alt}
-                                </span>
-                            `).join(''))}
+                            ${((word.alternatives || []).map((alt, j) => `
+   <span data-word="${i}" id="alt-${i}-${j}" onclick="choose(${i}, ${j})" class="cursor-pointer hover:bg-blue-600/40 bg-slate-700/50 text-blue-200 px-3 py-1.5 rounded-full text-sm border border-blue-500/30">
+        ${alt}
+    </span>
+`).join(''))}
                         </div>
                     </div>
                 `;
@@ -119,6 +136,26 @@
             resultsDiv.innerHTML = html;
             resultsDiv.classList.remove('hidden');
         }
+
+        function renderReading() {
+    const readingDiv = document.getElementById('reading');
+    readingDiv.innerHTML = `
+        <div class="bg-white/10 backdrop-blur-lg rounded-xl p-6 sticky top-6">
+            <h3 class="text-blue-100 font-semibold mb-3">Your reading</h3>
+            <div class="text-yellow-200 text-lg space-y-1">
+    ${chosen.map(w => `<div>${w}</div>`).join('')}
+</div>
+        </div>
+    `;
+    readingDiv.classList.remove('hidden');
+}
+
+function choose(i, j) {
+    chosen[i] = words[i].alternatives[j];
+    document.querySelectorAll(`[data-word="${i}"]`).forEach(el => el.classList.remove('picked'));
+    document.getElementById(`alt-${i}-${j}`).classList.add('picked');
+    renderReading();
+}
 
         // Allow Enter key
         document.getElementById('verseInput').addEventListener('keypress', (e) => {
