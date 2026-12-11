@@ -92,7 +92,11 @@
 
         function displayResults(reference, analysisArray, english) {
             chosen = analysisArray.map(w => isPunct(w) ? (w.word || '') : (w.translation || '').split(',')[0].trim());
-            words = analysisArray;
+            words = analysisArray.map(w => {
+    const main = (w.translation || '').split(',')[0].trim();
+    const alts = (w.alternatives || []).filter(a => a !== main);
+    return { ...w, options: isPunct(w) ? [] : [main, ...alts] };
+    });
             renderReading();
             const resultsDiv = document.getElementById('results');
 
@@ -103,7 +107,7 @@
                 </div>
             `;
 
-            analysisArray.forEach((word, i) => {
+            words.forEach((word, i) => {
                 if (isPunct(word)) return;
                 html += `
                     <div class="bg-white/10 backdrop-blur-lg rounded-xl p-6 mb-4">
@@ -118,16 +122,16 @@
                         </div>
                         <h4 class="text-blue-100 font-semibold mb-3">
                             <span class="bg-blue-500/30 text-blue-200 px-2 py-1 rounded text-xs mr-2">
-                                ${word.alternatives ? word.alternatives.length : 0}
+                                ${word.options.length}
                             </span>
                             Semantic Alternatives:
                         </h4>
                         <div class="flex flex-wrap gap-2">
-                            ${((word.alternatives || []).map((alt, j) => `
-   <span data-word="${i}" id="alt-${i}-${j}" onclick="choose(${i}, ${j})" class="cursor-pointer hover:bg-blue-600/40 bg-slate-700/50 text-blue-200 px-3 py-1.5 rounded-full text-sm border border-blue-500/30">
+                            ${word.options.map((alt, j) => `
+   <span data-word="${i}" id="alt-${i}-${j}" onclick="choose(${i}, ${j})" class="${j === 0 ? 'picked ' : ''}cursor-pointer hover:bg-blue-600/40 bg-slate-700/50 text-blue-200 px-3 py-1.5 rounded-full text-sm border border-blue-500/30">
         ${alt}
     </span>
-`).join(''))}
+`).join('')}
                         </div>
                     </div>
                 `;
@@ -151,7 +155,7 @@
 }
 
 function choose(i, j) {
-    chosen[i] = words[i].alternatives[j];
+    chosen[i] = words[i].options[j];
     document.querySelectorAll(`[data-word="${i}"]`).forEach(el => el.classList.remove('picked'));
     document.getElementById(`alt-${i}-${j}`).classList.add('picked');
     renderReading();
