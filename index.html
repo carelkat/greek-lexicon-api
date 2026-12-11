@@ -66,7 +66,7 @@
                 }
 
                // data.analysis is the array of word objects
-                    displayResults(verse, data.analysis);
+                    displayResults(verse, data.analysis, data.english);
             } catch (err) {
                 errorDiv.textContent = err.message;
                 errorDiv.classList.remove('hidden');
@@ -77,12 +77,13 @@
             }
         }
 
-        function displayResults(reference, analysisArray) {
+        function displayResults(reference, analysisArray, english) {
             const resultsDiv = document.getElementById('results');
 
             let html = `
                 <div class="bg-white/10 backdrop-blur-lg rounded-xl p-6 mb-6">
                     <h3 class="text-blue-100 font-semibold mb-3">${reference}</h3>
+                    <p class="text-blue-200 text-lg">${english || ''}</p>
                 </div>
             `;
 

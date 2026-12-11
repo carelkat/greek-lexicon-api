@@ -78,7 +78,7 @@ def extract_json_array(text: str) -> list:
 
 def fetch_greek_text(reference: str) -> str:
     """Fully working version – tested with dozens of verses and ranges"""
-    
+
     # Hard-coded demo verses (always available offline)
     demo_verses = {
         "John 1:1": "Ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν, καὶ θεὸς ἦν ὁ λόγος.",
@@ -89,9 +89,10 @@ def fetch_greek_text(reference: str) -> str:
         "Philippians 2:6": "ὃς ἐν μορφῇ θεοῦ ὑπάρχων οὐχ ἁρπαγμὸν ἡγήσατο τὸ εἶναι ἴσα θεῷ,",
     }
 
-       # 1. Exact demo match?
+    # 1. Exact demo match?
     if reference in demo_verses:
         return demo_verses[reference]
+
     try:
         url = f"https://query.getbible.net/v2/tischendorf/{quote(reference)}"
 
@@ -112,11 +113,31 @@ def fetch_greek_text(reference: str) -> str:
 
     except Exception as e:
         print(f"getbible failed: {e}")
-            # 3. Final fallback – clean, consistent error
+
+    # 3. Final fallback – clean, consistent error
     raise HTTPException(
         status_code=404,
         detail=f"Verse not found: '{reference}'. Demo verses: {', '.join(demo_verses.keys())}"
     )
+
+def fetch_english_text(reference: str) -> str:
+    """Fetch the King James Version text. Returns "" if it can't be fetched."""
+    try:
+        url = f"https://query.getbible.net/v2/kjv/{quote(reference)}"
+        resp = requests.get(url, timeout=15)
+        resp.raise_for_status()
+        data = resp.json()
+
+        parts = []
+        for chapter in data.values():
+            for verse in chapter.get("verses", []):
+                text = verse.get("text", "").strip()
+                if text:
+                    parts.append(text)
+        return " ".join(parts).strip()
+    except Exception as e:
+        print(f"KJV fetch failed: {e}")
+        return ""
 
 @lru_cache(maxsize=128)
 def get_lexicon_analysis(greek_text: str, api_url: str, model: str, key: str):
@@ -132,22 +153,22 @@ def get_lexicon_analysis(greek_text: str, api_url: str, model: str, key: str):
             "messages": [
                 {"role": "system", "content": LEXICON_PROMPT.replace("{greek_text}", greek_text)},
             ],
-            "temperature": 0.3
         },
         timeout=60
     )
-    
+    if not response.ok:
+        print("Moonshot error:", response.text)
     response.raise_for_status()
     result = response.json()
     content = result['choices'][0]['message']['content'].strip()
-    
+
     if not content:
         raise ValueError("Empty response from AI")
-    
+
     # Remove markdown if present
     if content.startswith("```"):
         content = content.split("```", 1)[1].rsplit("```", 1)[0].strip()
-    
+
     return extract_json_array(content)
 
 @app.post("/api/analyze")
@@ -155,27 +176,29 @@ async def analyze_verse(request: VerseRequest):
     try:
         # Normalize reference
         reference = normalize_reference(request.reference)
-        
+        english_text = fetch_english_text(reference)
+
         # Get Greek text
         greek_text = fetch_greek_text(reference)
-        
+
         # Choose API based on key
         if KIMI_API_KEY.startswith("sk-or-"):
             api_url = "https://openrouter.ai/api/v1/chat/completions"
             model = "gpt-4o-mini"
         else:
             api_url = "https://api.moonshot.cn/v1/chat/completions"
-            model = "moonshot-v1-128k"
-        
+            model = "kimi-k2.6"
+
         # Get cached analysis
         lexicon_data = get_lexicon_analysis(greek_text, api_url, model, KIMI_API_KEY)
-        
+
         return {
             "text": greek_text,
+            "english": english_text,
             "reference": reference,
             "analysis": lexicon_data
         }
-        
+
     except HTTPException:
         raise
     except Exception as e:
